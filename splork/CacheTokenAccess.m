@@ -777,13 +777,27 @@ static int64_t MGLegacyTokenForGroup(NSString *group, NSMutableArray<NSString *>
     MGEnsureRealCaches(container);
     NSString *backup = nil;
     if (!MGEnterCachesSymlink(container, &backup, lines)) return -1;
-    NSArray<NSString *> *tokens = nil;
-    NSArray<NSString *> *paths = MGQuery(group, 3, 0x8100000000ULL, &tokens);
-    NSString *token = (tokens.count && tokens.firstObject.length) ? tokens.firstObject : nil;
+    // iOS 26.x uses alternate high query flag bits (0x0800000000 family)
+    // instead of 0x8000000000; try the standard 27.x flags first, then the
+    // iOS 26 variants.
+    const uint64_t flagCandidates[] = {0x8100000000ULL, 0x0900000000ULL, 0x0800000000ULL};
+    NSArray<NSString *> *paths = @[];
+    NSString *token = nil;
+    uint64_t usedFlags = 0;
+    for (size_t flagIndex = 0; flagIndex < sizeof(flagCandidates) / sizeof(flagCandidates[0]); flagIndex++) {
+        uint64_t flags = flagCandidates[flagIndex];
+        NSArray<NSString *> *tokens = nil;
+        paths = MGQuery(group, 3, flags, &tokens);
+        token = (tokens.count && tokens.firstObject.length) ? tokens.firstObject : nil;
+        MLog(lines, @"legacy query flags=0x%llx group=%@ count=%lu tok=%d tail=%@",
+             (unsigned long long)flags, group, (unsigned long)paths.count, token ? 1 : 0,
+             token.length ? (token.length > 180 ? [token substringFromIndex:token.length - 180] : token) : @"-");
+        if (token.length) {
+            usedFlags = flags;
+            break;
+        }
+    }
     MGRestoreCachesSymlink(container, backup);
-    MLog(lines, @"legacy query group=%@ count=%lu tok=%d tail=%@", group,
-         (unsigned long)paths.count, token ? 1 : 0,
-         token.length ? (token.length > 180 ? [token substringFromIndex:token.length - 180] : token) : @"-");
     if (!token.length) return -1;
     NSString *tokenPath = MGTokenPath(token);
     if (![tokenPath hasPrefix:kMGCaches]) {
@@ -796,6 +810,7 @@ static int64_t MGLegacyTokenForGroup(NSString *group, NSMutableArray<NSString *>
         return -1;
     }
     info[@"legacyWin"] = @YES;
+    info[@"legacyFlags"] = @(usedFlags);
     info[@"tokenTail"] = token.length > 200 ? [token substringFromIndex:token.length - 200] : token;
     return handle;
 }
