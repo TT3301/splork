@@ -443,6 +443,9 @@ static void *MGQueryThread(void *argument) {
             gRacePaths = @[];
             gRaceTokens = @[];
             gRaceCount = 0;
+            gRaceStart = MGNowUs();
+            gRaceEnd = gRaceStart;
+            gRaceGo = 1;
             return NULL;
         }
         gAPI.set_class(query, 7);
@@ -652,7 +655,10 @@ static int64_t MGRaceTokenForGroup(NSString *group, NSMutableArray<NSString *> *
             unlink(symbolic.fileSystemRepresentation);
             break;
         }
-        while (!gRaceGo) usleep(50);
+        // Spin instead of usleep(50): sleeping adds up to 50 us of wake-up
+        // latency, which misses the whole race window when container_query is
+        // fast (cached ~230 us path).
+        while (!gRaceGo) {}
         double deadline = gRaceStart + delay;
         while (MGNowUs() < deadline) {}
         errno = 0;
