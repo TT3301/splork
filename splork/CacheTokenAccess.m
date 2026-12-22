@@ -733,6 +733,25 @@ static int64_t MGRaceTokenForGroup(NSString *group, NSMutableArray<NSString *> *
         }
         if (!found || count < 1) {
             MLog(lines, @"race attempt%d verify miss; retrying without moving container away", attempt);
+            NSString *refreshed = MGContainerPath(group);
+            if (!refreshed.length) {
+                MLog(lines, @"race attempt%d verify miss; could not resolve current container", attempt);
+                return -1;
+            }
+            if (![refreshed isEqualToString:container]) {
+                if (MGProtectedAppGroup(group, refreshed)) {
+                    MLog(lines, @"race attempt%d container drifted to protected path %@; stopping", attempt, refreshed);
+                    return -1;
+                }
+                MLog(lines, @"race attempt%d containerPath switched %@ -> %@", attempt, container, refreshed);
+                container = refreshed;
+                backup = MGSwapBackupPath(container);
+                if (!MGRestoreSwapBackup(container)) {
+                    MLog(lines, @"race attempt%d new container pending backup recovery failed", attempt);
+                    return -1;
+                }
+                MGRecoverStaleCachesBackup(container);
+            }
         }
     }
     return -1;
@@ -848,10 +867,9 @@ static int64_t MAAcquireToken(NSMutableArray<NSString *> *lines, NSMutableDictio
             if (handle >= 0) break;
         }
     }
-    if (handle < 0) {
-        if (needRace) MLog(lines, @"race did not produce token; trying legacy symlink route");
+    if (handle < 0 && !needRace) {
+        MLog(lines, @"race did not produce token; trying legacy symlink route");
         for (NSString *candidate in legacyGroups) {
-            if (needRace && MGProtectedAppGroup(candidate, nil)) continue;
             handle = MGLegacyTokenForGroup(candidate, lines, info);
             if (handle >= 0) break;
         }
