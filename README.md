@@ -13,6 +13,18 @@ entitlements are required.
 > For security research and testing on devices you own. This project is
 > licensed under GPL-3.0; see [License](#license).
 
+> ## ⚠️ Do not use inside LiveContainer
+>
+> Splork swaps App Group container directories while acquiring the MobileGestalt
+> cache token. Running Splork inside LiveContainer can destroy LiveContainer's
+> App Group container, including its certificate and data.
+>
+> **Do not install or run Splork inside LiveContainer. Install it standalone.**
+>
+> **不要在 LiveContainer 中安装或运行 Splork。** Splork 会临时替换 App Group 容器目录，
+> 在 LiveContainer 内使用可能导致 LiveContainer 证书与 App Group 数据丢失。
+> 请独立安装并运行 Splork。
+
 ## What it adds over upstream hotd0g
 
 Upstream hotd0g reaches `/private/var/mobile/{Containers,Media,Library}`.

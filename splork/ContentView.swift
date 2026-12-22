@@ -29,9 +29,27 @@ struct ContentView: View {
     @State private var connected = false
     @State private var regionCode = "LL"
 
+    private var inLiveContainer: Bool {
+        ProcessInfo.processInfo.environment["LC_HOME_PATH"] != nil
+            || NSClassFromString("LCSharedUtils") != nil
+            || UserDefaults.responds(to: Selector(("lcAppGroupPath")))
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                if inLiveContainer {
+                    Section {
+                        Label("Do not use Splork inside LiveContainer", systemImage: "exclamationmark.triangle.fill")
+                            .font(.headline)
+                            .foregroundStyle(.red)
+                        Text("Splork swaps App Group container directories and can destroy LiveContainer's certificate and App Group data. Install and run Splork standalone instead.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } header: {
+                        Text("Warning")
+                    }
+                }
                 Section("Target Path") {
                     TextField("Target", text: $path)
                         .disableAutocorrection(true)
@@ -40,39 +58,46 @@ struct ContentView: View {
 
                 Section("Connect") {
                     Button("Connect to VoiceShortcuts.xpc") { connect() }
+                        .disabled(inLiveContainer)
                 }
 
                 Section("Reach") {
                     // PhotosFileProvider traversal into the Containers tree — other apps' data.
                     Button("Reach app containers (other apps' data)") { reachContainers() }
+                        .disabled(inLiveContainer)
                     // PhotosFileProvider traversal into the shared Media store.
                     Button("Reach via Photos (Media)") { reachPhotos() }
-                        .disabled(path.isEmpty)
+                        .disabled(path.isEmpty || inLiveContainer)
                     // LocalStorage fid=<inode> namespace (any path we can name an inode for).
                     Button("Reach via fid= (Library inode)") { reachFid() }
-                        .disabled(path.isEmpty)
+                        .disabled(path.isEmpty || inLiveContainer)
                 }
 
                 Section("Identity") {
                     Button("Show app identity (unentitled)") { showIdentity() }
+                        .disabled(inLiveContainer)
                 }
 
                 Section {
                     Button("Read cache info") {
                         runCache(hd_cache_read_info())
                     }
+                    .disabled(inLiveContainer)
                     Button("Test cache R/W (reversible)") {
                         runCache(hd_cache_rw_test())
                     }
+                    .disabled(inLiveContainer)
                     TextField("Region code", text: $regionCode)
                         .disableAutocorrection(true)
                         .textInputAutocapitalization(.never)
                     Button("Write region code (persistent, backup original)") {
                         runCache(hd_cache_write_region(regionCode))
                     }
+                    .disabled(inLiveContainer)
                     Button("Restore original cache backup") {
                         runCache(hd_cache_restore_backup())
                     }
+                    .disabled(inLiveContainer)
                 } header: {
                     Text("MobileGestalt cache (hotd0g + unified token)")
                 } footer: {

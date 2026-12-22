@@ -467,8 +467,21 @@ static int64_t MGLegacyTokenForGroup(NSString *group, NSMutableArray<NSString *>
     return handle;
 }
 
+static BOOL MGLiveContainerDetected(void) {
+    if (getenv("LC_HOME_PATH") != NULL) return YES;
+    if (NSClassFromString(@"LCSharedUtils") != nil) return YES;
+    SEL sel = NSSelectorFromString(@"lcAppGroupPath");
+    if ([NSUserDefaults respondsToSelector:sel]) return YES;
+    return NO;
+}
+
 /// Returns a consumed MobileGestalt Caches scope handle or -1. Caller releases it.
 static int64_t MAAcquireToken(NSMutableArray<NSString *> *lines, NSMutableDictionary<NSString *, id> *info) {
+    if (MGLiveContainerDetected()) {
+        MLog(lines, @"Blocked: Splork cannot run inside LiveContainer; App Group container swaps can destroy LiveContainer's certificate and data");
+        info[@"error"] = @"livecontainer_blocked";
+        return -1;
+    }
     if (!MGLoadAPI()) {
         MLog(lines, @"container manager symbols unavailable");
         return -1;
