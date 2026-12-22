@@ -608,11 +608,8 @@ static int64_t MGRaceTokenForGroup(NSString *group, NSMutableArray<NSString *> *
     MLog(lines, @"race group=%@ P=%@", group, container);
     const uint64_t flags = 0xA300000000ULL; // includePath|includeInfo|includeCreator|type3
     NSString *backup = MGSwapBackupPath(container);
-    const int fastAttempts = 160;
-    const int sweepAttempts = 120;
-    const int sweepCycles = 2;
-    const int totalAttempts = fastAttempts + sweepAttempts * sweepCycles;
-    for (int attempt = 0; attempt < totalAttempts; attempt++) {
+    // 1.2.0-style race: sweep 0..240 us in 2 us steps with jitter.
+    for (int attempt = 0; attempt < 120; attempt++) {
         struct stat current;
         if (lstat(container.fileSystemRepresentation, &current) != 0 || !S_ISDIR(current.st_mode)) {
             MLog(lines, @"race attempt%d aborted: container is not a real directory: %@", attempt, container);
@@ -623,15 +620,7 @@ static int64_t MGRaceTokenForGroup(NSString *group, NSMutableArray<NSString *> *
             return -1;
         }
         MGEnsureRealCaches(container);
-        int delay;
-        if (attempt < fastAttempts) {
-            delay = (int)arc4random_uniform(32);
-        } else {
-            int sweepAttempt = (attempt - fastAttempts) % sweepAttempts;
-            delay = sweepAttempt * 2 + (int)arc4random_uniform(2);
-        }
-        BOOL verbose = attempt < 3 || (attempt % 40) == 0 ||
-                       (attempt >= fastAttempts && ((attempt - fastAttempts) % sweepAttempts) < 3);
+        int delay = attempt * 2 + (int)arc4random_uniform(2);
         NSString *symbolic = [kMGAppGroupParent stringByAppendingPathComponent:
                               [NSString stringWithFormat:@".splork_sw_%d_%d", getpid(), attempt]];
         struct stat linkTmp;
@@ -655,10 +644,7 @@ static int64_t MGRaceTokenForGroup(NSString *group, NSMutableArray<NSString *> *
             unlink(symbolic.fileSystemRepresentation);
             break;
         }
-        // Spin instead of usleep(50): sleeping adds up to 50 us of wake-up
-        // latency, which misses the whole race window when container_query is
-        // fast (cached ~230 us path).
-        while (!gRaceGo) {}
+        while (!gRaceGo) usleep(50);
         double deadline = gRaceStart + delay;
         while (MGNowUs() < deadline) {}
         errno = 0;
@@ -724,10 +710,8 @@ static int64_t MGRaceTokenForGroup(NSString *group, NSMutableArray<NSString *> *
                 mgToken = token;
             }
         }
-        if (verbose || mgToken.length) {
-            MLog(lines, @"race attempt%d D=%d dur=%.0fus cnt=%d found=%d r1=%d(e%d) r2=%d(e%d)",
-                 attempt, delay, duration, count, found, moved, movedError, linked, linkError);
-        }
+        MLog(lines, @"race attempt%d D=%d dur=%.0fus cnt=%d found=%d r1=%d(e%d) r2=%d(e%d)",
+             attempt, delay, duration, count, found, moved, movedError, linked, linkError);
         if (mgToken.length) {
             NSString *tokenPath = MGTokenPath(mgToken);
             MLog(lines, @"RACE WIN tokenPath=%@ tail=%@", tokenPath,
@@ -747,7 +731,7 @@ static int64_t MGRaceTokenForGroup(NSString *group, NSMutableArray<NSString *> *
             MLog(lines, @"race consume failed handle=%lld errno=%d", (long long)handle, errno);
             return -1;
         }
-        if ((!found || count < 1) && verbose) {
+        if (!found || count < 1) {
             MLog(lines, @"race attempt%d verify miss; retrying without moving container away", attempt);
         }
     }
