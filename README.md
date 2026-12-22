@@ -13,17 +13,14 @@ entitlements are required.
 > For security research and testing on devices you own. This project is
 > licensed under GPL-3.0; see [License](#license).
 
-> ## ⚠️ Do not use inside LiveContainer
+> ## LiveContainer
 >
-> Splork swaps App Group container directories while acquiring the MobileGestalt
-> cache token. Running Splork inside LiveContainer can destroy LiveContainer's
-> App Group container, including its certificate and data.
+> Splork includes the same App Group protection as GestaltX 1.2.3:
+> - iOS 27.2 and earlier: uses LiveContainer's active App Group only for the legacy `Library/Caches`-only swap; the container root, preferences and certificate are untouched.
+> - iOS 27.3 and later: only uses an additional non-active, empty App Group (for example, LiveContainer's default SideStore + AltStore pair when the inactive one is empty, or an extra unused App Group). The active LiveContainer App Group, certificate plist and any non-empty/LC container are refused.
+> - If no safe empty extra group exists, MG access is blocked safely. For a one-group LiveContainer, use GestaltX 1.2.3 with the standalone GestaltXHelper token flow, or install Splork standalone.
 >
-> **Do not install or run Splork inside LiveContainer. Install it standalone.**
->
-> **不要在 LiveContainer 中安装或运行 Splork。** Splork 会临时替换 App Group 容器目录，
-> 在 LiveContainer 内使用可能导致 LiveContainer 证书与 App Group 数据丢失。
-> 请独立安装并运行 Splork。
+> Container-root swaps are crash-recoverable with a deterministic backup, and the destructive verify-miss container-orphan path has been removed.
 
 ## What it adds over upstream hotd0g
 
@@ -98,24 +95,24 @@ legacy `Library/Caches` symlink no longer redirects the scope. Instead:
 ## Build
 
 ```sh
-xcodebuild -project hotd0g.xcodeproj \
-  -scheme hotd0g \
+xcodebuild -project splork.xcodeproj \
+  -scheme splork \
   -configuration Release \
   -sdk iphoneos \
   -destination 'generic/platform=iOS' \
   ARCHS=arm64 \
   CODE_SIGNING_ALLOWED=NO \
-  -derivedDataPath /tmp/hotd0g-poc-build \
+  -derivedDataPath /tmp/splork-poc-build \
   build
 ```
 
 The unsigned app is at:
 
 ```
-/tmp/hotd0g-poc-build/Build/Products/Release-iphoneos/hotd0g.app
+/tmp/splork-poc-build/Build/Products/Release-iphoneos/Splork.app
 ```
 
-Package it as `Payload/hotd0g.app` inside an `.ipa`, then sign it with your
+Package it as `Payload/Splork.app` inside an `.ipa`, then sign it with your
 own certificate and provisioning profile using your preferred signer.
 
 ## Layout

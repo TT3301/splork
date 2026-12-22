@@ -40,14 +40,14 @@ struct ContentView: View {
             Form {
                 if inLiveContainer {
                     Section {
-                        Label("Do not use Splork inside LiveContainer", systemImage: "exclamationmark.triangle.fill")
+                        Label("LiveContainer safe mode", systemImage: "shield.lefthalf.filled")
                             .font(.headline)
-                            .foregroundStyle(.red)
-                        Text("Splork swaps App Group container directories and can destroy LiveContainer's certificate and App Group data. Install and run Splork standalone instead.")
+                            .foregroundStyle(.blue)
+                        Text("On iOS 27.2 and earlier, Splork only swaps Library/Caches using LiveContainer's active App Group. On iOS 27.3+, it requires an additional non-active, empty App Group and refuses active/LC/non-empty containers. If no safe extra group exists, MG access is blocked rather than risking LiveContainer data.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } header: {
-                        Text("Warning")
+                        Text("LiveContainer")
                     }
                 }
                 Section("Target Path") {
@@ -58,50 +58,43 @@ struct ContentView: View {
 
                 Section("Connect") {
                     Button("Connect to VoiceShortcuts.xpc") { connect() }
-                        .disabled(inLiveContainer)
                 }
 
                 Section("Reach") {
                     // PhotosFileProvider traversal into the Containers tree — other apps' data.
                     Button("Reach app containers (other apps' data)") { reachContainers() }
-                        .disabled(inLiveContainer)
                     // PhotosFileProvider traversal into the shared Media store.
                     Button("Reach via Photos (Media)") { reachPhotos() }
-                        .disabled(path.isEmpty || inLiveContainer)
+                        .disabled(path.isEmpty)
                     // LocalStorage fid=<inode> namespace (any path we can name an inode for).
                     Button("Reach via fid= (Library inode)") { reachFid() }
-                        .disabled(path.isEmpty || inLiveContainer)
+                        .disabled(path.isEmpty)
                 }
 
                 Section("Identity") {
                     Button("Show app identity (unentitled)") { showIdentity() }
-                        .disabled(inLiveContainer)
                 }
 
                 Section {
                     Button("Read cache info") {
                         runCache(hd_cache_read_info())
                     }
-                    .disabled(inLiveContainer)
                     Button("Test cache R/W (reversible)") {
                         runCache(hd_cache_rw_test())
                     }
-                    .disabled(inLiveContainer)
                     TextField("Region code", text: $regionCode)
                         .disableAutocorrection(true)
                         .textInputAutocapitalization(.never)
                     Button("Write region code (persistent, backup original)") {
                         runCache(hd_cache_write_region(regionCode))
                     }
-                    .disabled(inLiveContainer)
                     Button("Restore original cache backup") {
                         runCache(hd_cache_restore_backup())
                     }
-                    .disabled(inLiveContainer)
                 } header: {
                     Text("MobileGestalt cache (hotd0g + unified token)")
                 } footer: {
-                    Text("Single signed App Group required. iOS 27.0.1 uses the legacy symlink query; iOS 27.3+ uses the hotd0g parent grant + single-group race. Sign with com.apple.developer.siri (or the VoiceShortcuts mach-lookup exception) for 27.3.")
+                    Text("iOS 27.2 and earlier uses the legacy Library/Caches query. iOS 27.3+ uses the hotd0g parent grant + race on a non-active empty App Group (or the active group's Library/Caches-only route inside LiveContainer on iOS < 27.3). Sign with com.apple.developer.siri (or the VoiceShortcuts mach-lookup exception) for 27.3+.")
                 }
 
                 Section("Log") {
